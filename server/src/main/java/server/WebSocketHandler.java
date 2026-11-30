@@ -12,6 +12,8 @@ import model.GameData;
 import websocket.messages.ServerMessage;
 import io.javalin.websocket.WsCloseContext;
 import io.javalin.websocket.WsContext;
+import chess.InvalidMoveException;
+import chess.ChessGame;
 
 public class WebSocketHandler {
 
@@ -50,13 +52,13 @@ public class WebSocketHandler {
                     return;
                 }
 
-                connectionManager.add(command.getGameID(), ctx);
-
                 ServerMessage notification = new ServerMessage(
                         ServerMessage.ServerMessageType.NOTIFICATION,
                         "User " + auth.username() + " has joined the game."
                 );
                 broadcast(command.getGameID(), notification);
+
+                connectionManager.add(command.getGameID(), ctx);
 
                 ServerMessage response = new ServerMessage(
                         ServerMessage.ServerMessageType.LOAD_GAME,
@@ -66,6 +68,58 @@ public class WebSocketHandler {
 
             } catch (DataAccessException e) {
                 sendError(ctx, "Error: unable to connect to game");
+            }
+        }
+        else if (command.getCommandType() == UserGameCommand.CommandType.MAKE_MOVE) {
+            try {
+                AuthData auth = authDAO.getAuth(command.getAuthToken());
+                if (auth == null) {
+                    sendError(ctx, "Error: invalid authentication token");
+                    return;
+                }
+
+                GameData game = gameDAO.getGame(command.getGameID());
+                if (game == null) {
+                    sendError(ctx, "Error: game not found");
+                    return;
+                }
+
+                if (command.getMove() == null) {
+                    sendError(ctx, "Error: missing move");
+                    return;
+                }
+
+                String username = auth.username();
+                ChessGame.TeamColor turn = game.game().getTeamTurn();
+
+                boolean isPlayer =
+                        username.equals(game.whiteUsername()) ||
+                                username.equals(game.blackUsername());
+
+                boolean isCorrectPlayer =
+                        (turn == ChessGame.TeamColor.WHITE &&
+                                username.equals(game.whiteUsername())) ||
+                                (turn == ChessGame.TeamColor.BLACK &&
+                                        username.equals(game.blackUsername()));
+
+                if (!isPlayer || !isCorrectPlayer) {
+                    sendError(ctx, "Error: you are not allowed to make this move");
+                    return;
+                }
+
+                game.game().makeMove(command.getMove());
+                gameDAO.updateGame(game);
+
+                ServerMessage response = new ServerMessage(
+                        ServerMessage.ServerMessageType.LOAD_GAME,
+                        game.game()
+                );
+                broadcast(command.getGameID(), response);
+
+            } catch (InvalidMoveException e) {
+                sendError(ctx, "Error: invalid move");
+            } catch (DataAccessException e) {
+                sendError(ctx, "Error: unable to make move");
             }
         }
     }
