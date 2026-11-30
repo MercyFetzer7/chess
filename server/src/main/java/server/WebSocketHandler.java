@@ -11,6 +11,7 @@ import model.AuthData;
 import model.GameData;
 import websocket.messages.ServerMessage;
 import io.javalin.websocket.WsCloseContext;
+import io.javalin.websocket.WsContext;
 
 public class WebSocketHandler {
 
@@ -51,6 +52,12 @@ public class WebSocketHandler {
 
                 connectionManager.add(command.getGameID(), ctx);
 
+                ServerMessage notification = new ServerMessage(
+                        ServerMessage.ServerMessageType.NOTIFICATION,
+                        "User " + auth.username() + " has joined the game."
+                );
+                broadcast(command.getGameID(), notification);
+
                 ServerMessage response = new ServerMessage(
                         ServerMessage.ServerMessageType.LOAD_GAME,
                         game.game()
@@ -73,5 +80,13 @@ public class WebSocketHandler {
 
     public void onClose(WsCloseContext ctx) {
         connectionManager.remove(ctx);
+    }
+
+    private void broadcast(int gameID, ServerMessage message) {
+        String json = gson.toJson(message);
+
+        for (WsContext connection : connectionManager.getConnections(gameID)) {
+            connection.send(json);
+        }
     }
 }
