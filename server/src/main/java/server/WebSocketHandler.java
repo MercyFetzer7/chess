@@ -10,11 +10,13 @@ import dataaccess.DataAccessException;
 import model.AuthData;
 import model.GameData;
 import websocket.messages.ServerMessage;
+import io.javalin.websocket.WsCloseContext;
 
 public class WebSocketHandler {
 
     private final AuthDAO authDAO;
     private final GameDAO gameDAO;
+    private final ConnectionManager connectionManager = new ConnectionManager();
 
     public WebSocketHandler(AuthDAO authDAO, GameDAO gameDAO) {
         this.authDAO = authDAO;
@@ -47,6 +49,8 @@ public class WebSocketHandler {
                     return;
                 }
 
+                connectionManager.add(command.getGameID(), ctx);
+
                 ServerMessage response = new ServerMessage(
                         ServerMessage.ServerMessageType.LOAD_GAME,
                         game.game()
@@ -65,5 +69,9 @@ public class WebSocketHandler {
                 true
         );
         ctx.send(gson.toJson(response));
+    }
+
+    public void onClose(WsCloseContext ctx) {
+        connectionManager.remove(ctx);
     }
 }

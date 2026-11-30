@@ -51,6 +51,7 @@ public class Server {
         javalin.ws("/ws", wsConfig -> {
             wsConfig.onConnect(webSocketHandler::onConnect);
             wsConfig.onMessage(webSocketHandler::onMessage);
+            wsConfig.onClose(webSocketHandler::onClose);
         });
     }
 
