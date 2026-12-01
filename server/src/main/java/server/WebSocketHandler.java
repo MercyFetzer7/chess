@@ -122,6 +122,52 @@ public class WebSocketHandler {
                 sendError(ctx, "Error: unable to make move");
             }
         }
+        else if (command.getCommandType() == UserGameCommand.CommandType.LEAVE) {
+            try {
+                AuthData auth = authDAO.getAuth(command.getAuthToken());
+
+                if (auth == null) {
+                    sendError(ctx, "Error: invalid authentication token");
+                    return;
+                }
+
+                GameData game = gameDAO.getGame(command.getGameID());
+
+                if (game == null) {
+                    sendError(ctx, "Error: game not found");
+                    return;
+                }
+
+                String username = auth.username();
+
+                boolean isWhite = username.equals(game.whiteUsername());
+                boolean isBlack = username.equals(game.blackUsername());
+
+                if (isWhite || isBlack) {
+                    GameData updatedGame = new GameData(
+                            game.gameID(),
+                            isWhite ? null : game.whiteUsername(),
+                            isBlack ? null : game.blackUsername(),
+                            game.gameName(),
+                            game.game()
+                    );
+
+                    gameDAO.updateGame(updatedGame);
+                }
+
+                connectionManager.remove(command.getGameID(), ctx);
+
+                ServerMessage notification = new ServerMessage(
+                        ServerMessage.ServerMessageType.NOTIFICATION,
+                        "User " + username + " has left the game."
+                );
+
+                broadcast(command.getGameID(), notification);
+
+            } catch (DataAccessException e) {
+                sendError(ctx, "Error: unable to leave game");
+            }
+        }
     }
     private void sendError(WsMessageContext ctx, String message) {
         ServerMessage response = new ServerMessage(
