@@ -227,6 +227,11 @@ public class ClientMain {
             System.out.println("You successfully joined the game!");
             printBoard(selectedGame.game(), color.equals("WHITE"));
 
+            System.out.println("Press Enter to leave the game.");
+            scanner.nextLine();
+            webSocketClient.leave();
+            System.out.println("You left the game.");
+
         } catch (NumberFormatException e) {
             System.out.println("Please enter a valid game number.");
         } catch (Exception e) {
@@ -265,6 +270,11 @@ public class ClientMain {
 
             System.out.println("You are now observing " + selectedGame.gameName() + "!");
             printBoard(selectedGame.game(), true);
+
+            System.out.println("Press Enter to leave the game.");
+            scanner.nextLine();
+            webSocketClient.leave();
+            System.out.println("You left the game.");
 
         } catch (NumberFormatException e) {
             System.out.println("Please enter a valid game number.");

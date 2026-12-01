@@ -79,7 +79,7 @@ public class WebSocketClient {
 
             switch (message.getServerMessageType()) {
                 case LOAD_GAME ->
-                        System.out.println("Game state received from server.");
+                        System.out.println(gson.toJson(message.getGame()));
                 case NOTIFICATION ->
                         System.out.println(message.getMessage());
                 case ERROR ->
