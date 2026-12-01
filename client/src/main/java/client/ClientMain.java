@@ -220,6 +220,10 @@ public class ClientMain {
 
             facade.joinGame(auth.authToken(), selectedGame.gameID(), color);
 
+            WebSocketClient webSocketClient =
+                    new WebSocketClient(auth.authToken(), selectedGame.gameID());
+            webSocketClient.connect().join();
+
             System.out.println("You successfully joined the game!");
             printBoard(selectedGame.game(), color.equals("WHITE"));
 
@@ -254,6 +258,11 @@ public class ClientMain {
             }
 
             GameData selectedGame = games.get(gameChoice - 1);
+
+            WebSocketClient webSocketClient =
+                    new WebSocketClient(auth.authToken(), selectedGame.gameID());
+            webSocketClient.connect().join();
+
             System.out.println("You are now observing " + selectedGame.gameName() + "!");
             printBoard(selectedGame.game(), true);
 

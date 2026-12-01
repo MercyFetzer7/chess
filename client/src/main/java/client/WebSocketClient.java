@@ -1,0 +1,97 @@
+package client;
+
+import com.google.gson.Gson;
+import websocket.commands.UserGameCommand;
+import websocket.messages.ServerMessage;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.WebSocket;
+import java.util.concurrent.CompletableFuture;
+
+public class WebSocketClient {
+
+    private final Gson gson = new Gson();
+    private final String authToken;
+    private final int gameID;
+    private WebSocket webSocket;
+
+    public WebSocketClient(String authToken, int gameID) {
+        this.authToken = authToken;
+        this.gameID = gameID;
+    }
+
+    public CompletableFuture<WebSocket> connect() {
+        URI uri = URI.create("ws://localhost:8080/ws");
+
+        return HttpClient.newHttpClient()
+                .newWebSocketBuilder()
+                .buildAsync(uri, new Listener())
+                .thenApply(socket -> {
+                    webSocket = socket;
+
+                    UserGameCommand command = new UserGameCommand(
+                            UserGameCommand.CommandType.CONNECT,
+                            authToken,
+                            gameID
+                    );
+
+                    sendCommand(command);
+                    return socket;
+                });
+    }
+
+    public void leave() {
+        UserGameCommand command = new UserGameCommand(
+                UserGameCommand.CommandType.LEAVE,
+                authToken,
+                gameID
+        );
+
+        sendCommand(command);
+    }
+
+    private void sendCommand(UserGameCommand command) {
+        if (webSocket == null) {
+            System.out.println("WebSocket is not connected.");
+            return;
+        }
+
+        webSocket.sendText(gson.toJson(command), true);
+    }
+
+    private class Listener implements WebSocket.Listener {
+
+        @Override
+        public void onOpen(WebSocket webSocket) {
+            System.out.println("WebSocket connected.");
+            WebSocket.Listener.super.onOpen(webSocket);
+        }
+
+        @Override
+        public CompletableFuture<?> onText(
+                WebSocket webSocket,
+                CharSequence data,
+                boolean last
+        ) {
+            ServerMessage message =
+                    gson.fromJson(data.toString(), ServerMessage.class);
+
+            switch (message.getServerMessageType()) {
+                case LOAD_GAME ->
+                        System.out.println("Game state received from server.");
+                case NOTIFICATION ->
+                        System.out.println(message.getMessage());
+                case ERROR ->
+                        System.out.println("WebSocket error: " + message.getErrorMessage());
+            }
+
+            return CompletableFuture.completedFuture(null);
+        }
+
+        @Override
+        public void onError(WebSocket webSocket, Throwable error) {
+            System.out.println("WebSocket error: " + error.getMessage());
+        }
+    }
+}
