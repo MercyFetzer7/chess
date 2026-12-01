@@ -221,7 +221,7 @@ public class ClientMain {
             facade.joinGame(auth.authToken(), selectedGame.gameID(), color);
 
             WebSocketClient webSocketClient =
-                    new WebSocketClient(auth.authToken(), selectedGame.gameID());
+                    new WebSocketClient(auth.authToken(), selectedGame.gameID(), color.equals("WHITE"));
             webSocketClient.connect().join();
 
             System.out.println("You successfully joined the game!");
@@ -265,7 +265,7 @@ public class ClientMain {
             GameData selectedGame = games.get(gameChoice - 1);
 
             WebSocketClient webSocketClient =
-                    new WebSocketClient(auth.authToken(), selectedGame.gameID());
+                    new WebSocketClient(auth.authToken(), selectedGame.gameID(), true);
             webSocketClient.connect().join();
 
             System.out.println("You are now observing " + selectedGame.gameName() + "!");
@@ -283,7 +283,7 @@ public class ClientMain {
         }
     }
 
-    private static void printBoard(chess.ChessGame game, boolean whitePerspective) {
+     static void printBoard(chess.ChessGame game, boolean whitePerspective) {
 
         chess.ChessBoard board = game.getBoard();
 

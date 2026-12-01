@@ -15,10 +15,12 @@ public class WebSocketClient {
     private final String authToken;
     private final int gameID;
     private WebSocket webSocket;
+    private final boolean whitePerspective;
 
-    public WebSocketClient(String authToken, int gameID) {
+    public WebSocketClient(String authToken, int gameID, boolean whitePerspective) {
         this.authToken = authToken;
         this.gameID = gameID;
+        this.whitePerspective = whitePerspective;
     }
 
     public CompletableFuture<WebSocket> connect() {
@@ -79,7 +81,7 @@ public class WebSocketClient {
 
             switch (message.getServerMessageType()) {
                 case LOAD_GAME ->
-                        System.out.println(gson.toJson(message.getGame()));
+                        ClientMain.printBoard(message.getGame(), whitePerspective);
                 case NOTIFICATION ->
                         System.out.println(message.getMessage());
                 case ERROR ->
