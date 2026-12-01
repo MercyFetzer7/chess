@@ -6,6 +6,9 @@ import model.GameData;
 import java.util.List;
 import java.util.Scanner;
 
+import chess.ChessMove;
+import chess.ChessPosition;
+
 public class ClientMain {
 
     public static void main(String[] args) {
@@ -227,10 +230,34 @@ public class ClientMain {
             System.out.println("You successfully joined the game!");
             printBoard(selectedGame.game(), color.equals("WHITE"));
 
-            System.out.println("Press Enter to leave the game.");
-            scanner.nextLine();
-            webSocketClient.leave();
-            System.out.println("You left the game.");
+            while (true) {
+                System.out.println("Enter a move (example: e2 e4) or 'leave':");
+                String moveInput = scanner.nextLine().trim();
+
+                if (moveInput.equalsIgnoreCase("leave")) {
+                    webSocketClient.leave();
+                    System.out.println("You left the game.");
+                    break;
+                }
+
+                try {
+                    String[] positions = moveInput.split("\\s+");
+
+                    if (positions.length != 2) {
+                        System.out.println("Invalid move format. Example: e2 e4");
+                        continue;
+                    }
+
+                    ChessPosition start = parsePosition(positions[0]);
+                    ChessPosition end = parsePosition(positions[1]);
+
+                    ChessMove move = new ChessMove(start, end, null);
+                    webSocketClient.makeMove(move);
+
+                } catch (Exception e) {
+                    System.out.println("Invalid move. Try again.");
+                }
+            }
 
         } catch (NumberFormatException e) {
             System.out.println("Please enter a valid game number.");
@@ -340,5 +367,16 @@ public class ClientMain {
             System.out.println("   h  g  f  e  d  c  b  a");
         }
         System.out.println();
+    }
+
+    private static ChessPosition parsePosition(String position) {
+        if (!position.matches("[a-h][1-8]")) {
+            throw new IllegalArgumentException("Invalid position");
+        }
+
+        int column = position.charAt(0) - 'a' + 1;
+        int row = Character.getNumericValue(position.charAt(1));
+
+        return new ChessPosition(row, column);
     }
 }

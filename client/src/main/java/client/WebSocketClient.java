@@ -8,6 +8,8 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.WebSocket;
 import java.util.concurrent.CompletableFuture;
+import chess.ChessMove;
+
 
 public class WebSocketClient {
 
@@ -95,5 +97,14 @@ public class WebSocketClient {
         public void onError(WebSocket webSocket, Throwable error) {
             System.out.println("WebSocket error: " + error.getMessage());
         }
+    }
+    public void makeMove(ChessMove move) {
+        UserGameCommand command = new UserGameCommand(
+                UserGameCommand.CommandType.MAKE_MOVE,
+                authToken,
+                gameID,
+                move
+        );
+        sendCommand(command);
     }
 }
