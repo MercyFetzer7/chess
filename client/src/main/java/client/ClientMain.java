@@ -240,6 +240,21 @@ public class ClientMain {
                     break;
                 }
 
+                if (moveInput.equalsIgnoreCase("resign")) {
+                    System.out.print("Are you sure you want to resign? (yes/no): ");
+                    String confirmation = scanner.nextLine().trim();
+
+                    if (confirmation.equalsIgnoreCase("yes")
+                            || confirmation.equalsIgnoreCase("y")) {
+                        webSocketClient.resign();
+                        System.out.println("You resigned.");
+                        break;
+                    }
+
+                    System.out.println("Resignation canceled.");
+                    continue;
+                }
+
                 try {
                     String[] positions = moveInput.split("\\s+");
 

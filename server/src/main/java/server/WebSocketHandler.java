@@ -14,6 +14,7 @@ import io.javalin.websocket.WsCloseContext;
 import io.javalin.websocket.WsContext;
 import chess.InvalidMoveException;
 import chess.ChessGame;
+import chess.ChessPosition;
 
 public class WebSocketHandler {
 
@@ -116,10 +117,66 @@ public class WebSocketHandler {
                 );
                 broadcast(command.getGameID(), response);
 
+                ServerMessage notification = new ServerMessage(
+                        ServerMessage.ServerMessageType.NOTIFICATION,
+                        "User " + username + " moved from "
+                                + positionToString(command.getMove().getStartPosition())
+                                + " to "
+                                + positionToString(command.getMove().getEndPosition()) + "."
+                );
+
+                broadcastExcept(command.getGameID(), notification, ctx);
+
             } catch (InvalidMoveException e) {
                 sendError(ctx, "Error: invalid move");
             } catch (DataAccessException e) {
                 sendError(ctx, "Error: unable to make move");
+            }
+        }
+        else if (command.getCommandType() == UserGameCommand.CommandType.RESIGN) {
+            try {
+                AuthData auth = authDAO.getAuth(command.getAuthToken());
+
+                if (auth == null) {
+                    sendError(ctx, "Error: invalid authentication token");
+                    return;
+                }
+
+                GameData game = gameDAO.getGame(command.getGameID());
+
+                if (game == null) {
+                    sendError(ctx, "Error: game not found");
+                    return;
+                }
+
+                String username = auth.username();
+
+                boolean isPlayer =
+                        username.equals(game.whiteUsername()) ||
+                                username.equals(game.blackUsername());
+
+                if (!isPlayer) {
+                    sendError(ctx, "Error: observers cannot resign");
+                    return;
+                }
+
+                if (game.game().isGameOver()) {
+                    sendError(ctx, "Error: game is already over");
+                    return;
+                }
+
+                game.game().setGameOver(true);
+                gameDAO.updateGame(game);
+
+                ServerMessage notification = new ServerMessage(
+                        ServerMessage.ServerMessageType.NOTIFICATION,
+                        "User " + username + " has resigned. Game over."
+                );
+
+                broadcast(command.getGameID(), notification);
+
+            } catch (DataAccessException e) {
+                sendError(ctx, "Error: unable to resign");
             }
         }
         else if (command.getCommandType() == UserGameCommand.CommandType.LEAVE) {
@@ -187,6 +244,24 @@ public class WebSocketHandler {
 
         for (WsContext connection : connectionManager.getConnections(gameID)) {
             connection.send(json);
+        }
+    }
+    private String positionToString(ChessPosition position) {
+        char column = (char) ('a' + position.getColumn() - 1);
+        return column + String.valueOf(position.getRow());
+    }
+
+    private void broadcastExcept(
+            int gameID,
+            ServerMessage message,
+            WsContext excludedConnection
+    ) {
+        String json = gson.toJson(message);
+
+        for (WsContext connection : connectionManager.getConnections(gameID)) {
+            if (!connection.equals(excludedConnection)) {
+                connection.send(json);
+            }
         }
     }
 }

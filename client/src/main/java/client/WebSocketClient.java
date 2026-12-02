@@ -90,6 +90,7 @@ public class WebSocketClient {
                         System.out.println("WebSocket error: " + message.getErrorMessage());
             }
 
+            webSocket.request(1);
             return CompletableFuture.completedFuture(null);
         }
 
@@ -104,6 +105,14 @@ public class WebSocketClient {
                 authToken,
                 gameID,
                 move
+        );
+        sendCommand(command);
+    }
+    public void resign() {
+        UserGameCommand command = new UserGameCommand(
+                UserGameCommand.CommandType.RESIGN,
+                authToken,
+                gameID
         );
         sendCommand(command);
     }
