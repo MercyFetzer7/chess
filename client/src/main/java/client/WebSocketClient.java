@@ -138,4 +138,8 @@ public class WebSocketClient {
 
         ClientMain.printBoard(latestGame, whitePerspective);
     }
+
+    public ChessGame getLatestGame() {
+        return latestGame;
+    }
 }

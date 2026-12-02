@@ -235,7 +235,7 @@ public class ClientMain {
             System.out.println("You successfully joined the game!");
             printBoard(selectedGame.game(), color.equals("WHITE"));
 
-            System.out.println("\nGame commands: help | move | redraw | leave | resign");
+            System.out.println("\nGame commands: help | move | highlight | redraw | leave | resign");
 
             while (true) {
                 System.out.print("Enter a command: ");
@@ -245,9 +245,40 @@ public class ClientMain {
                     System.out.println("\nAvailable commands:");
                     System.out.println("  help   - Show available commands");
                     System.out.println("  move   - Show how to enter a chess move");
+                    System.out.println("  highlight - Highlight legal moves for a piece");
                     System.out.println("  redraw   - Redraws the chess board ");
                     System.out.println("  leave  - Leave the game");
                     System.out.println("  resign - Resign from the game");
+                    continue;
+                }
+
+                if (moveInput.equalsIgnoreCase("highlight")) {
+                    System.out.print("Enter the piece position (example: e2): ");
+                    String positionInput = scanner.nextLine().trim();
+
+                    try {
+                        chess.ChessGame currentGame = webSocketClient.getLatestGame();
+
+                        if (currentGame == null) {
+                            System.out.println("Game state is not available yet.");
+                            continue;
+                        }
+
+                        chess.ChessPosition startPosition = parsePosition(positionInput);
+
+                        java.util.Set<chess.ChessPosition> legalMoves =
+                                getLegalMovePositions(currentGame, startPosition);
+
+                        if (legalMoves.isEmpty()) {
+                            System.out.println("That piece has no legal moves.");
+                        } else {
+                            printBoard(currentGame, color.equals("WHITE"), legalMoves);
+                        }
+
+                    } catch (Exception e) {
+                        System.out.println("Invalid position. Enter a position like e2.");
+                    }
+
                     continue;
                 }
 
@@ -357,8 +388,15 @@ public class ClientMain {
         }
     }
 
-     static void printBoard(chess.ChessGame game, boolean whitePerspective) {
+    static void printBoard(chess.ChessGame game, boolean whitePerspective) {
+        printBoard(game, whitePerspective, java.util.Set.of());
+    }
 
+    static void printBoard(
+            chess.ChessGame game,
+            boolean whitePerspective,
+            java.util.Set<chess.ChessPosition> highlightedSquares
+    ) {
         chess.ChessBoard board = game.getBoard();
 
         System.out.println();
@@ -376,12 +414,22 @@ public class ClientMain {
 
                 chess.ChessPiece piece = board.getPiece(position);
 
+                boolean lightSquare = (displayRow + displayCol) % 2 == 0;
+
+                boolean highlighted = highlightedSquares.contains(position);
+
+                String background;
+
+                if (highlighted) {
+                    background = "\u001B[48;5;117m";
+                } else {
+                    background = lightSquare
+                            ? "\u001B[48;5;183m"
+                            : "\u001B[48;5;55m";
+                }
+
                 if (piece == null) {
-                    boolean lightSquare = (displayRow + displayCol) % 2 == 0;
-
-                    String background = lightSquare ? "\u001B[48;5;183m" : "\u001B[48;5;55m";
                     System.out.print(background + "   \u001B[0m");
-
                 } else {
                     String symbol = switch (piece.getPieceType()) {
                         case KING -> "K";
@@ -396,13 +444,13 @@ public class ClientMain {
                         symbol = symbol.toLowerCase();
                     }
 
-                    boolean lightSquare = (displayRow + displayCol) % 2 == 0;
+                    String foreground =
+                            piece.getTeamColor() == chess.ChessGame.TeamColor.WHITE
+                                    ? "\u001B[97m"
+                                    : "\u001B[30m";
 
-                    String background = lightSquare ? "\u001B[48;5;183m" : "\u001B[48;5;55m";
-                    String foreground = piece.getTeamColor() == chess.ChessGame.TeamColor.WHITE
-                            ? "\u001B[97m" : "\u001B[30m";
-
-                    System.out.print(background + foreground + " " + symbol + " \u001B[0m");                }
+                    System.out.print(background + foreground + " " + symbol + " \u001B[0m");
+                }
             }
 
             System.out.println();
@@ -414,6 +462,42 @@ public class ClientMain {
             System.out.println("   h  g  f  e  d  c  b  a");
         }
         System.out.println();
+    }
+
+    private static java.util.Set<chess.ChessPosition> getLegalMovePositions(
+            chess.ChessGame game,
+            chess.ChessPosition startPosition
+    ) {
+        java.util.Set<chess.ChessPosition> legalMoves = new java.util.HashSet<>();
+
+        chess.ChessPiece piece = game.getBoard().getPiece(startPosition);
+
+        if (piece == null) {
+            return legalMoves;
+        }
+
+        for (int row = 1; row <= 8; row++) {
+            for (int col = 1; col <= 8; col++) {
+                chess.ChessPosition endPosition =
+                        new chess.ChessPosition(row, col);
+
+                chess.ChessMove move =
+                        new chess.ChessMove(startPosition, endPosition, null);
+
+                try {
+                    game.validMoves(startPosition);
+
+                    // Add the destination if it is a legal move.
+                    if (game.validMoves(startPosition).contains(move)) {
+                        legalMoves.add(endPosition);
+                    }
+                } catch (Exception ignored) {
+                    return legalMoves;
+                }
+            }
+        }
+
+        return legalMoves;
     }
 
     private static ChessPosition parsePosition(String position) {
