@@ -233,7 +233,6 @@ public class ClientMain {
             webSocketClient.connect().join();
 
             System.out.println("You successfully joined the game!");
-            printBoard(selectedGame.game(), color.equals("WHITE"));
 
             System.out.println("\nGame commands: help | move | highlight | redraw | leave | resign");
 
@@ -374,7 +373,6 @@ public class ClientMain {
             webSocketClient.connect().join();
 
             System.out.println("You are now observing " + selectedGame.gameName() + "!");
-            printBoard(selectedGame.game(), true);
 
             System.out.println("Press Enter to leave the game.");
             scanner.nextLine();
@@ -476,25 +474,8 @@ public class ClientMain {
             return legalMoves;
         }
 
-        for (int row = 1; row <= 8; row++) {
-            for (int col = 1; col <= 8; col++) {
-                chess.ChessPosition endPosition =
-                        new chess.ChessPosition(row, col);
-
-                chess.ChessMove move =
-                        new chess.ChessMove(startPosition, endPosition, null);
-
-                try {
-                    game.validMoves(startPosition);
-
-                    // Add the destination if it is a legal move.
-                    if (game.validMoves(startPosition).contains(move)) {
-                        legalMoves.add(endPosition);
-                    }
-                } catch (Exception ignored) {
-                    return legalMoves;
-                }
-            }
+        for (chess.ChessMove move : game.validMoves(startPosition)) {
+            legalMoves.add(move.getEndPosition());
         }
 
         return legalMoves;

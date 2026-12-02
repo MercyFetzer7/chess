@@ -85,6 +85,11 @@ public class WebSocketHandler {
                     return;
                 }
 
+                if (game.game().isGameOver()) {
+                    sendError(ctx, "Error: game is already over");
+                    return;
+                }
+
                 if (command.getMove() == null) {
                     sendError(ctx, "Error: missing move");
                     return;
@@ -109,6 +114,20 @@ public class WebSocketHandler {
                 }
 
                 game.game().makeMove(command.getMove());
+
+                ChessGame.TeamColor nextTurn = game.game().getTeamTurn();
+                String gameStatus = null;
+
+                if (game.game().isInCheckmate(nextTurn)) {
+                    game.game().setGameOver(true);
+                    gameStatus = "Checkmate! Game over.";
+                } else if (game.game().isInStalemate(nextTurn)) {
+                    game.game().setGameOver(true);
+                    gameStatus = "Stalemate! Game over.";
+                } else if (game.game().isInCheck(nextTurn)) {
+                    gameStatus = "Check!";
+                }
+
                 gameDAO.updateGame(game);
 
                 ServerMessage response = new ServerMessage(
@@ -126,6 +145,15 @@ public class WebSocketHandler {
                 );
 
                 broadcastExcept(command.getGameID(), notification, ctx);
+
+                if (gameStatus != null) {
+                    ServerMessage statusNotification = new ServerMessage(
+                            ServerMessage.ServerMessageType.NOTIFICATION,
+                            gameStatus
+                    );
+
+                    broadcast(command.getGameID(), statusNotification);
+                }
 
             } catch (InvalidMoveException e) {
                 sendError(ctx, "Error: invalid move");
@@ -149,6 +177,11 @@ public class WebSocketHandler {
                     return;
                 }
 
+                if (game.game().isGameOver()) {
+                    sendError(ctx, "Error: game is already over");
+                    return;
+                }
+
                 String username = auth.username();
 
                 boolean isPlayer =
@@ -157,11 +190,6 @@ public class WebSocketHandler {
 
                 if (!isPlayer) {
                     sendError(ctx, "Error: observers cannot resign");
-                    return;
-                }
-
-                if (game.game().isGameOver()) {
-                    sendError(ctx, "Error: game is already over");
                     return;
                 }
 
