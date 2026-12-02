@@ -224,15 +224,47 @@ public class ClientMain {
             facade.joinGame(auth.authToken(), selectedGame.gameID(), color);
 
             WebSocketClient webSocketClient =
-                    new WebSocketClient(auth.authToken(), selectedGame.gameID(), color.equals("WHITE"));
+                    new WebSocketClient(
+                            auth.authToken(),
+                            selectedGame.gameID(),
+                            color.equals("WHITE")
+                    );
+
             webSocketClient.connect().join();
 
             System.out.println("You successfully joined the game!");
             printBoard(selectedGame.game(), color.equals("WHITE"));
 
+            System.out.println("\nGame commands: help | move | redraw | leave | resign");
+
             while (true) {
-                System.out.println("Enter a move (example: e2 e4) or 'leave':");
+                System.out.print("Enter a command: ");
                 String moveInput = scanner.nextLine().trim();
+
+                if (moveInput.equalsIgnoreCase("help")) {
+                    System.out.println("\nAvailable commands:");
+                    System.out.println("  help   - Show available commands");
+                    System.out.println("  move   - Show how to enter a chess move");
+                    System.out.println("  redraw   - Redraws the chess board ");
+                    System.out.println("  leave  - Leave the game");
+                    System.out.println("  resign - Resign from the game");
+                    continue;
+                }
+
+                if (moveInput.equalsIgnoreCase("redraw")) {
+                    webSocketClient.redraw();
+                    continue;
+                }
+
+                if (moveInput.equalsIgnoreCase("move")) {
+                    if (!webSocketClient.isMyTurn()) {
+                        System.out.println("It's your opponent's turn. Please wait.");
+                        continue;
+                    }
+
+                    webSocketClient.redraw();
+                    moveInput = scanner.nextLine().trim();
+                }
 
                 if (moveInput.equalsIgnoreCase("leave")) {
                     webSocketClient.leave();
@@ -259,7 +291,7 @@ public class ClientMain {
                     String[] positions = moveInput.split("\\s+");
 
                     if (positions.length != 2) {
-                        System.out.println("Invalid move format. Example: e2 e4");
+                        System.out.println("Invalid move format. Type 'move' for an example.");
                         continue;
                     }
 
@@ -270,7 +302,7 @@ public class ClientMain {
                     webSocketClient.makeMove(move);
 
                 } catch (Exception e) {
-                    System.out.println("Invalid move. Try again.");
+                    System.out.println("Invalid move. Type 'move' for an example.");
                 }
             }
 

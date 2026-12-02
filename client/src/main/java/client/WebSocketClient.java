@@ -9,6 +9,8 @@ import java.net.http.HttpClient;
 import java.net.http.WebSocket;
 import java.util.concurrent.CompletableFuture;
 import chess.ChessMove;
+import chess.ChessGame;
+import chess.ChessGame.TeamColor;
 
 
 public class WebSocketClient {
@@ -18,6 +20,7 @@ public class WebSocketClient {
     private final int gameID;
     private WebSocket webSocket;
     private final boolean whitePerspective;
+    private volatile ChessGame latestGame;
 
     public WebSocketClient(String authToken, int gameID, boolean whitePerspective) {
         this.authToken = authToken;
@@ -82,8 +85,10 @@ public class WebSocketClient {
                     gson.fromJson(data.toString(), ServerMessage.class);
 
             switch (message.getServerMessageType()) {
-                case LOAD_GAME ->
-                        ClientMain.printBoard(message.getGame(), whitePerspective);
+                case LOAD_GAME -> {
+                    latestGame = message.getGame();
+                    ClientMain.printBoard(latestGame, whitePerspective);
+                }
                 case NOTIFICATION ->
                         System.out.println(message.getMessage());
                 case ERROR ->
@@ -115,5 +120,22 @@ public class WebSocketClient {
                 gameID
         );
         sendCommand(command);
+    }
+    public boolean isMyTurn() {
+        if (latestGame == null) {
+            return false;
+        }
+
+        TeamColor myColor = whitePerspective ? TeamColor.WHITE : TeamColor.BLACK;
+        return latestGame.getTeamTurn() == myColor;
+    }
+
+    public void redraw() {
+        if (latestGame == null) {
+            System.out.println("Game state is not available yet.");
+            return;
+        }
+
+        ClientMain.printBoard(latestGame, whitePerspective);
     }
 }
