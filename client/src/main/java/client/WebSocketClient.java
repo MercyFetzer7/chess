@@ -68,6 +68,7 @@ public class WebSocketClient {
     }
 
     private class Listener implements WebSocket.Listener {
+        private final StringBuilder messageBuilder = new StringBuilder();
 
         @Override
         public void onOpen(WebSocket webSocket) {
@@ -81,18 +82,24 @@ public class WebSocketClient {
                 CharSequence data,
                 boolean last
         ) {
-            ServerMessage message =
-                    gson.fromJson(data.toString(), ServerMessage.class);
+            messageBuilder.append(data);
 
-            switch (message.getServerMessageType()) {
-                case LOAD_GAME -> {
-                    latestGame = message.getGame();
-                    ClientMain.printBoard(latestGame, whitePerspective);
+            if (last) {
+                ServerMessage message =
+                        gson.fromJson(messageBuilder.toString(), ServerMessage.class);
+
+                messageBuilder.setLength(0);
+
+                switch (message.getServerMessageType()) {
+                    case LOAD_GAME -> {
+                        latestGame = message.getGame();
+                        ClientMain.printBoard(latestGame, whitePerspective);
+                    }
+                    case NOTIFICATION ->
+                            System.out.println(message.getMessage());
+                    case ERROR ->
+                            System.out.println("WebSocket error: " + message.getErrorMessage());
                 }
-                case NOTIFICATION ->
-                        System.out.println(message.getMessage());
-                case ERROR ->
-                        System.out.println("WebSocket error: " + message.getErrorMessage());
             }
 
             webSocket.request(1);
