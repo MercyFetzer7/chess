@@ -223,123 +223,139 @@ public class ClientMain {
 
             facade.joinGame(auth.authToken(), selectedGame.gameID(), color);
 
-            WebSocketClient webSocketClient =
-                    new WebSocketClient(
-                            auth.authToken(),
-                            selectedGame.gameID(),
-                            color.equals("WHITE")
-                    );
+            WebSocketClient webSocketClient = new WebSocketClient(
+                    auth.authToken(),
+                    selectedGame.gameID(),
+                    color.equals("WHITE")
+            );
 
             webSocketClient.connect().join();
 
             System.out.println("You successfully joined the game!");
+            System.out.println(
+                    "\nGame commands: help | move | highlight | redraw | leave | resign"
+            );
 
-            System.out.println("\nGame commands: help | move | highlight | redraw | leave | resign");
-
-            while (true) {
-                System.out.print("Enter a command: ");
-                String moveInput = scanner.nextLine().trim();
-
-                if (moveInput.equalsIgnoreCase("help")) {
-                    System.out.println("\nAvailable commands:");
-                    System.out.println("  help   - Show available commands");
-                    System.out.println("  move   - Show how to enter a chess move");
-                    System.out.println("  highlight - Highlight legal moves for a piece");
-                    System.out.println("  redraw   - Redraws the chess board ");
-                    System.out.println("  leave  - Leave the game");
-                    System.out.println("  resign - Resign from the game");
-                    continue;
-                }
-
-                if (moveInput.equalsIgnoreCase("highlight")) {
-                    System.out.print("Enter the piece position (example: e2): ");
-                    String positionInput = scanner.nextLine().trim();
-
-                    try {
-                        chess.ChessGame currentGame = webSocketClient.getLatestGame();
-
-                        if (currentGame == null) {
-                            System.out.println("Game state is not available yet.");
-                            continue;
-                        }
-
-                        chess.ChessPosition startPosition = parsePosition(positionInput);
-
-                        java.util.Set<chess.ChessPosition> legalMoves =
-                                getLegalMovePositions(currentGame, startPosition);
-
-                        if (legalMoves.isEmpty()) {
-                            System.out.println("That piece has no legal moves.");
-                        } else {
-                            printBoard(currentGame, color.equals("WHITE"), legalMoves);
-                        }
-
-                    } catch (Exception e) {
-                        System.out.println("Invalid position. Enter a position like e2.");
-                    }
-
-                    continue;
-                }
-
-                if (moveInput.equalsIgnoreCase("redraw")) {
-                    webSocketClient.redraw();
-                    continue;
-                }
-
-                if (moveInput.equalsIgnoreCase("move")) {
-                    if (!webSocketClient.isMyTurn()) {
-                        System.out.println("It's your opponent's turn. Please wait.");
-                        continue;
-                    }
-
-                    webSocketClient.redraw();
-                    moveInput = scanner.nextLine().trim();
-                }
-
-                if (moveInput.equalsIgnoreCase("leave")) {
-                    webSocketClient.leave();
-                    System.out.println("You left the game.");
-                    break;
-                }
-
-                if (moveInput.equalsIgnoreCase("resign")) {
-                    System.out.print("Are you sure you want to resign? (yes/no): ");
-                    String confirmation = scanner.nextLine().trim();
-
-                    if (confirmation.equalsIgnoreCase("yes")
-                            || confirmation.equalsIgnoreCase("y")) {
-                        webSocketClient.resign();
-                        System.out.println("You resigned.");
-                        break;
-                    }
-
-                    System.out.println("Resignation canceled.");
-                    continue;
-                }
-
-                try {
-                    String[] positions = moveInput.split("\\s+");
-
-                    if (positions.length != 2) {
-                        System.out.println("Invalid move format. Type 'move' for an example.");
-                        continue;
-                    }
-
-                    ChessPosition start = parsePosition(positions[0]);
-                    ChessPosition end = parsePosition(positions[1]);
-
-                    ChessMove move = new ChessMove(start, end, null);
-                    webSocketClient.makeMove(move);
-
-                } catch (Exception e) {
-                    System.out.println("Invalid move. Type 'move' for an example.");
-                }
-            }
+            runGameCommands(scanner, webSocketClient, color);
 
         } catch (NumberFormatException e) {
             System.out.println("Please enter a valid game number.");
         } catch (Exception e) {
             System.out.println("Could not join game. The selected spot may already be taken.");
+        }
+    }
+
+    private static void runGameCommands(
+            Scanner scanner,
+            WebSocketClient webSocketClient,
+            String color
+    ) {
+        while (true) {
+            System.out.print("Enter a command: ");
+            String moveInput = scanner.nextLine().trim();
+
+            if (moveInput.equalsIgnoreCase("help")) {
+                System.out.println("\nAvailable commands:");
+                System.out.println("  help      - Show available commands");
+                System.out.println("  move      - Show how to enter a chess move");
+                System.out.println("  highlight - Highlight legal moves for a piece");
+                System.out.println("  redraw    - Redraw the chess board");
+                System.out.println("  leave     - Leave the game");
+                System.out.println("  resign    - Resign from the game");
+                continue;
+            }
+
+            if (moveInput.equalsIgnoreCase("highlight")) {
+                highlightLegalMoves(scanner, webSocketClient, color);
+                continue;
+            }
+
+            if (moveInput.equalsIgnoreCase("redraw")) {
+                webSocketClient.redraw();
+                continue;
+            }
+
+            if (moveInput.equalsIgnoreCase("move")) {
+                if (!webSocketClient.isMyTurn()) {
+                    System.out.println("It's your opponent's turn. Please wait.");
+                    continue;
+                }
+
+                webSocketClient.redraw();
+                moveInput = scanner.nextLine().trim();
+            }
+
+            if (moveInput.equalsIgnoreCase("leave")) {
+                webSocketClient.leave();
+                System.out.println("You left the game.");
+                break;
+            }
+
+            if (moveInput.equalsIgnoreCase("resign")) {
+                System.out.print("Are you sure you want to resign? (yes/no): ");
+                String confirmation = scanner.nextLine().trim();
+
+                if (confirmation.equalsIgnoreCase("yes")
+                        || confirmation.equalsIgnoreCase("y")) {
+                    webSocketClient.resign();
+                    System.out.println("You resigned.");
+                    break;
+                }
+
+                System.out.println("Resignation canceled.");
+                continue;
+            }
+
+            try {
+                String[] positions = moveInput.split("\\s+");
+
+                if (positions.length != 2) {
+                    System.out.println("Invalid move format. Type 'move' for an example.");
+                    continue;
+                }
+
+                ChessPosition start = parsePosition(positions[0]);
+                ChessPosition end = parsePosition(positions[1]);
+
+                ChessMove move = new ChessMove(start, end, null);
+                webSocketClient.makeMove(move);
+
+            } catch (Exception e) {
+                System.out.println("Invalid move. Type 'move' for an example.");
+            }
+        }
+    }
+
+    private static void highlightLegalMoves(
+            Scanner scanner,
+            WebSocketClient webSocketClient,
+            String color
+    ) {
+        System.out.print("Enter the piece position (example: e2): ");
+        String positionInput = scanner.nextLine().trim();
+
+        try {
+            chess.ChessGame currentGame = webSocketClient.getLatestGame();
+
+            if (currentGame == null) {
+                System.out.println("Game state is not available yet.");
+                return;
+            }
+
+            chess.ChessPosition startPosition = parsePosition(positionInput);
+
+            java.util.Set<chess.ChessPosition> legalMoves =
+                    getLegalMovePositions(currentGame, startPosition);
+
+            if (legalMoves.isEmpty()) {
+                System.out.println("That piece has no legal moves.");
+                return;
+            }
+
+            printBoard(currentGame, color.equals("WHITE"), legalMoves);
+
+        } catch (Exception e) {
+            System.out.println("Invalid position. Enter a position like e2.");
         }
     }
 
