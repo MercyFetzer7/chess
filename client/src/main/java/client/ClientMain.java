@@ -231,7 +231,7 @@ public class ClientMain {
 
             webSocketClient.connect().join();
 
-            System.out.println("You successfully joined the game!");
+            System.out.println("You successfully joined the game as " + color + "!");
             System.out.println(
                     "\nGame commands: help | move | highlight | redraw | leave | resign"
             );

@@ -65,9 +65,17 @@ public class WebSocketHandler {
                 return;
             }
 
+            String color = "an OBSERVER";
+
+            if (auth.username().equals(game.whiteUsername())) {
+                color = "WHITE";
+            } else if (auth.username().equals(game.blackUsername())) {
+                color = "BLACK";
+            }
+            
             ServerMessage notification = new ServerMessage(
                     ServerMessage.ServerMessageType.NOTIFICATION,
-                    "User " + auth.username() + " has joined the game."
+                    "User " + auth.username() + " has joined the game as " + color + "!"
             );
             broadcast(command.getGameID(), notification);
 

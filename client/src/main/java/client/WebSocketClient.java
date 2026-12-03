@@ -72,7 +72,6 @@ public class WebSocketClient {
 
         @Override
         public void onOpen(WebSocket webSocket) {
-            System.out.println("WebSocket connected.");
             WebSocket.Listener.super.onOpen(webSocket);
         }
 
