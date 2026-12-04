@@ -232,9 +232,7 @@ public class ClientMain {
             webSocketClient.connect().join();
 
             System.out.println("You successfully joined the game as " + color + "!");
-            System.out.println(
-                    "\nGame commands: help | move | highlight | redraw | leave | resign"
-            );
+            System.out.println("\nGame commands: help | move | highlight | redraw | leave | resign");
 
             runGameCommands(scanner, webSocketClient, color);
 
@@ -281,7 +279,7 @@ public class ClientMain {
                     continue;
                 }
 
-                webSocketClient.redraw();
+                System.out.println("Enter your move (example: e2 e4):");
                 moveInput = scanner.nextLine().trim();
             }
 
