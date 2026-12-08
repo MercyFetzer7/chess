@@ -5,9 +5,14 @@ import model.GameData;
 
 import java.util.List;
 import java.util.Scanner;
+import java.util.Set;
+import java.util.HashSet;
 
 import chess.ChessMove;
 import chess.ChessPosition;
+import chess.ChessGame;
+import chess.ChessBoard;
+import chess.ChessPiece;
 
 public class ClientMain {
 
@@ -18,69 +23,80 @@ public class ClientMain {
         boolean running = true;
 
         while (running) {
-            System.out.println("♕ Welcome to 240 Chess ♕");
+            System.out.println("\n♕ Welcome to 240 Chess ♕");
             System.out.println("1. Help");
             System.out.println("2. Quit");
             System.out.println("3. Login");
             System.out.println("4. Register");
-
             System.out.print("Choose an option: ");
+
             String choice = scanner.nextLine();
 
-            if (choice.equals("1")) {
-                System.out.println("You selected: Help \n");
-                System.out.println("1. Help - Show available commands.");
-                System.out.println("2. Quit - Exit the chess client.");
-                System.out.println("3. Login - Log into your account.");
-                System.out.println("4. Register - Create a new account. \n");
-            } else if (choice.equals("2")) {
-                System.out.println("Goodbye");
-                running = false;
-            } else if (choice.equals("3")) {
-                System.out.print("Username: ");
-                String username = scanner.nextLine();
+            switch (choice) {
+                case "1" -> printWelcomeHelp();
 
-                System.out.print("Password: ");
-                String password = scanner.nextLine();
-
-                try {
-                    AuthData auth = facade.login(username, password);
-
-                    System.out.println("You successfully logged in!");
-                    System.out.println("Welcome, " + auth.username() + "!");
-                    postLoginMenu(scanner, facade, auth);
-
-                } catch (Exception e) {
-                    System.out.println("Login failed. Please check your username and password.");
+                case "2" -> {
+                    System.out.println("Goodbye");
+                    running = false;
                 }
-            } else if (choice.equals("4")) {
-                System.out.print("Choose a username: ");
-                String username = scanner.nextLine();
 
-                System.out.print("Choose a password: ");
-                String password = scanner.nextLine();
+                case "3" -> {
+                    System.out.print("Username: ");
+                    String username = scanner.nextLine();
 
-                System.out.print("Enter your email: ");
-                String email = scanner.nextLine();
+                    System.out.print("Password: ");
+                    String password = scanner.nextLine();
 
-                try {
-                    AuthData auth = facade.register(username, password, email);
-
-                    System.out.println("Registration successful!");
-                    System.out.println("Welcome, " + auth.username() + "!");
-                    postLoginMenu(scanner, facade, auth);
-
-                } catch (Exception e) {
-                    System.out.println("Registration failed. Username may already be taken.");
+                    try {
+                        AuthData auth = facade.login(username, password);
+                        System.out.println("You successfully logged in!");
+                        System.out.println("Welcome, " + auth.username() + "!");
+                        postLoginMenu(scanner, facade, auth);
+                    } catch (Exception e) {
+                        System.out.println("Login failed. Please check your username and password.");
+                    }
                 }
-            } else {
-                System.out.println("Invalid choice.\n");
+
+                case "4" -> {
+                    System.out.print("Choose a username: ");
+                    String username = scanner.nextLine();
+
+                    System.out.print("Choose a password: ");
+                    String password = scanner.nextLine();
+
+                    System.out.print("Enter your email: ");
+                    String email = scanner.nextLine();
+
+                    try {
+                        AuthData auth = facade.register(username, password, email);
+                        System.out.println("Registration successful!");
+                        System.out.println("Welcome, " + auth.username() + "!");
+                        postLoginMenu(scanner, facade, auth);
+                    } catch (Exception e) {
+                        System.out.println("Registration failed. Username may already be taken.");
+                    }
+                }
+
+                default -> System.out.println("Invalid choice.");
             }
         }
+
+        scanner.close();
     }
 
-    private static void postLoginMenu(Scanner scanner, ServerFacade facade, AuthData auth) {
+    private static void printWelcomeHelp() {
+        System.out.println("\nAvailable Commands:");
+        System.out.println("1. Help - Show available commands.");
+        System.out.println("2. Quit - Exit the chess client.");
+        System.out.println("3. Login - Log into your account.");
+        System.out.println("4. Register - Create a new account.");
+    }
 
+    private static void postLoginMenu(
+            Scanner scanner,
+            ServerFacade facade,
+            AuthData auth
+    ) {
         boolean loggedIn = true;
 
         while (loggedIn) {
@@ -91,37 +107,28 @@ public class ClientMain {
             System.out.println("4. List Games");
             System.out.println("5. Play Game");
             System.out.println("6. Observe Game");
-
             System.out.print("Choose an option: ");
+
             String choice = scanner.nextLine();
 
             switch (choice) {
-                case "1":
-                    printHelp();
-                    break;
+                case "1" -> printHelp();
 
-                case "2":
-                    loggedIn = !logout(facade, auth);
-                    break;
+                case "2" -> {
+                    if (logout(facade, auth)) {
+                        loggedIn = false;
+                    }
+                }
 
-                case "3":
-                    createGame(scanner, facade, auth);
-                    break;
+                case "3" -> createGame(scanner, facade, auth);
 
-                case "4":
-                    listGames(facade, auth);
-                    break;
+                case "4" -> listGames(facade, auth);
 
-                case "5":
-                    playGame(scanner, facade, auth);
-                    break;
+                case "5" -> playGame(scanner, facade, auth);
 
-                case "6":
-                    observeGame(scanner, facade, auth);
-                    break;
+                case "6" -> observeGame(scanner, facade, auth);
 
-                default:
-                    System.out.println("Invalid choice.");
+                default -> System.out.println("Invalid choice.");
             }
         }
     }
@@ -147,7 +154,11 @@ public class ClientMain {
         }
     }
 
-    private static void createGame(Scanner scanner, ServerFacade facade, AuthData auth) {
+    private static void createGame(
+            Scanner scanner,
+            ServerFacade facade,
+            AuthData auth
+    ) {
         System.out.print("Enter a name for your game: ");
         String gameName = scanner.nextLine();
 
@@ -159,69 +170,103 @@ public class ClientMain {
         }
     }
 
-    private static void listGames(ServerFacade facade, AuthData auth) {
+    private static List<GameData> getGames(ServerFacade facade, AuthData auth) {
         try {
-            List<GameData> games = facade.listGames(auth.authToken());
-
-            if (games.isEmpty()) {
-                System.out.println("There are currently no games.");
-            } else {
-                System.out.println("\nAvailable Games:");
-
-                for (int i = 0; i < games.size(); i++) {
-                    GameData game = games.get(i);
-
-                    String white = game.whiteUsername() == null
-                            ? "Open" : game.whiteUsername();
-
-                    String black = game.blackUsername() == null
-                            ? "Open" : game.blackUsername();
-
-                    System.out.println((i + 1) + ". " + game.gameName());
-                    System.out.println("   White: " + white);
-                    System.out.println("   Black: " + black);
-                }
-            }
-
+            return facade.listGames(auth.authToken());
         } catch (Exception e) {
             System.out.println("Could not retrieve games. Please try again.");
+            return null;
         }
     }
 
-    private static void playGame(Scanner scanner, ServerFacade facade, AuthData auth) {
+    private static void listGames(ServerFacade facade, AuthData auth) {
+        List<GameData> games = getGames(facade, auth);
+
+        if (games == null) {
+            return;
+        }
+
+        if (games.isEmpty()) {
+            System.out.println("There are currently no games.");
+            return;
+        }
+
+        System.out.println("\nAvailable Games:");
+
+        for (int i = 0; i < games.size(); i++) {
+            GameData game = games.get(i);
+
+            String white = game.whiteUsername() == null
+                    ? "Open" : game.whiteUsername();
+
+            String black = game.blackUsername() == null
+                    ? "Open" : game.blackUsername();
+
+            System.out.println((i + 1) + ". " + game.gameName());
+            System.out.println("   White: " + white);
+            System.out.println("   Black: " + black);
+        }
+    }
+
+    private static GameData selectGame(
+            Scanner scanner,
+            List<GameData> games
+    ) {
+        if (games == null || games.isEmpty()) {
+            System.out.println("There are no games available.");
+            return null;
+        }
+
+        System.out.println("\nAvailable Games:");
+
+        for (int i = 0; i < games.size(); i++) {
+            System.out.println((i + 1) + ". " + games.get(i).gameName());
+        }
+
+        System.out.print("Choose a game number: ");
+
+        try {
+            int choice = Integer.parseInt(scanner.nextLine());
+
+            if (choice < 1 || choice > games.size()) {
+                System.out.println("Invalid game number.");
+                return null;
+            }
+
+            return games.get(choice - 1);
+
+        } catch (NumberFormatException e) {
+            System.out.println("Please enter a valid game number.");
+            return null;
+        }
+    }
+
+    private static void playGame(
+            Scanner scanner,
+            ServerFacade facade,
+            AuthData auth
+    ) {
         try {
             List<GameData> games = facade.listGames(auth.authToken());
+            GameData selectedGame = selectGame(scanner, games);
 
-            if (games.isEmpty()) {
-                System.out.println("There are no games to join.");
+            if (selectedGame == null) {
                 return;
             }
-
-            System.out.println("\nAvailable Games:");
-
-            for (int i = 0; i < games.size(); i++) {
-                System.out.println((i + 1) + ". " + games.get(i).gameName());
-            }
-
-            System.out.print("Choose a game number: ");
-            int gameChoice = Integer.parseInt(scanner.nextLine());
-
-            if (gameChoice < 1 || gameChoice > games.size()) {
-                System.out.println("Invalid game number.");
-                return;
-            }
-
-            GameData selectedGame = games.get(gameChoice - 1);
 
             System.out.print("Choose a color (WHITE or BLACK): ");
-            String color = scanner.nextLine().toUpperCase();
+            String color = scanner.nextLine().trim().toUpperCase();
 
             if (!color.equals("WHITE") && !color.equals("BLACK")) {
                 System.out.println("Invalid color.");
                 return;
             }
 
-            facade.joinGame(auth.authToken(), selectedGame.gameID(), color);
+            facade.joinGame(
+                    auth.authToken(),
+                    selectedGame.gameID(),
+                    color
+            );
 
             WebSocketClient webSocketClient = new WebSocketClient(
                     auth.authToken(),
@@ -229,17 +274,49 @@ public class ClientMain {
                     color.equals("WHITE")
             );
 
+            // Connect and wait until the server sends the initial game.
             webSocketClient.connect().join();
+            webSocketClient.getInitialGame().join();
 
             System.out.println("You successfully joined the game as " + color + "!");
-            System.out.println("\nGame commands: help | move | highlight | redraw | leave | resign");
+            //printBoard(webSocketClient.getLatestGame(), color.equals("WHITE"));
 
             runGameCommands(scanner, webSocketClient, color);
 
-        } catch (NumberFormatException e) {
-            System.out.println("Please enter a valid game number.");
         } catch (Exception e) {
             System.out.println("Could not join game. The selected spot may already be taken.");
+        }
+    }
+
+    private static void observeGame(
+            Scanner scanner,
+            ServerFacade facade,
+            AuthData auth
+    ) {
+        try {
+            List<GameData> games = facade.listGames(auth.authToken());
+            GameData selectedGame = selectGame(scanner, games);
+
+            if (selectedGame == null) {
+                return;
+            }
+
+            WebSocketClient webSocketClient = new WebSocketClient(
+                    auth.authToken(),
+                    selectedGame.gameID(),
+                    true
+            );
+
+            webSocketClient.connect().join();
+            webSocketClient.getInitialGame().join();
+
+            System.out.println("You are now observing " + selectedGame.gameName() + "!");
+
+            // OBSERVER mode allows viewing commands but not moves or resignation.
+            runGameCommands(scanner, webSocketClient, "OBSERVER");
+
+        } catch (Exception e) {
+            System.out.println("Could not observe game. Please try again.");
         }
     }
 
@@ -248,23 +325,26 @@ public class ClientMain {
             WebSocketClient webSocketClient,
             String color
     ) {
+        boolean observer = color.equals("OBSERVER");
+
+        System.out.println("\nGame commands: help | move | highlight | redraw | leave"
+                + (observer ? "" : " | resign"));
+
         while (true) {
-            System.out.print("Enter a command: ");
+            System.out.print("\nEnter a command: \n");
             String moveInput = scanner.nextLine().trim();
 
             if (moveInput.equalsIgnoreCase("help")) {
                 System.out.println("\nAvailable commands:");
                 System.out.println("  help      - Show available commands");
-                System.out.println("  move      - Show how to enter a chess move");
+                System.out.println("  move      - Enter a chess move");
                 System.out.println("  highlight - Highlight legal moves for a piece");
                 System.out.println("  redraw    - Redraw the chess board");
                 System.out.println("  leave     - Leave the game");
-                System.out.println("  resign    - Resign from the game");
-                continue;
-            }
 
-            if (moveInput.equalsIgnoreCase("highlight")) {
-                highlightLegalMoves(scanner, webSocketClient, color);
+                if (!observer) {
+                    System.out.println("  resign    - Resign from the game");
+                }
                 continue;
             }
 
@@ -273,14 +353,9 @@ public class ClientMain {
                 continue;
             }
 
-            if (moveInput.equalsIgnoreCase("move")) {
-                if (!webSocketClient.isMyTurn()) {
-                    System.out.println("It's your opponent's turn. Please wait.");
-                    continue;
-                }
-
-                System.out.println("Enter your move (example: e2 e4):");
-                moveInput = scanner.nextLine().trim();
+            if (moveInput.equalsIgnoreCase("highlight")) {
+                highlightLegalMoves(scanner, webSocketClient, color);
+                continue;
             }
 
             if (moveInput.equalsIgnoreCase("leave")) {
@@ -290,17 +365,41 @@ public class ClientMain {
             }
 
             if (moveInput.equalsIgnoreCase("resign")) {
+                if (observer) {
+                    System.out.println("Observers cannot resign.");
+                    continue;
+                }
+
                 System.out.print("Are you sure you want to resign? (yes/no): ");
                 String confirmation = scanner.nextLine().trim();
 
                 if (confirmation.equalsIgnoreCase("yes")
                         || confirmation.equalsIgnoreCase("y")) {
                     webSocketClient.resign();
-                    System.out.println("You resigned.");
-                    break;
+                    System.out.println("You resigned. You can still view the game or leave.");
+                } else {
+                    System.out.println("Resignation canceled.");
                 }
 
-                System.out.println("Resignation canceled.");
+                // Do not exit the gameplay loop after resigning.
+                continue;
+            }
+
+            if (observer) {
+                System.out.println("Observers cannot make moves.");
+                continue;
+            }
+
+            if (moveInput.equalsIgnoreCase("move")) {
+                if (!webSocketClient.isMyTurn()) {
+                    System.out.println("It's your opponent's turn. Please wait.");
+                    continue;
+                }
+
+                System.out.print("Enter your move (example: e2 e4): ");
+                moveInput = scanner.nextLine().trim();
+            } else if (!webSocketClient.isMyTurn()) {
+                System.out.println("It's your opponent's turn. Please wait.");
                 continue;
             }
 
@@ -308,7 +407,7 @@ public class ClientMain {
                 String[] positions = moveInput.split("\\s+");
 
                 if (positions.length != 2) {
-                    System.out.println("Invalid move format. Type 'move' for an example.");
+                    System.out.println("Invalid move format. Enter two positions, like e2 e4.");
                     continue;
                 }
 
@@ -319,7 +418,7 @@ public class ClientMain {
                 webSocketClient.makeMove(move);
 
             } catch (Exception e) {
-                System.out.println("Invalid move. Type 'move' for an example.");
+                System.out.println("Invalid move. Enter two positions, like e2 e4.");
             }
         }
     }
@@ -333,16 +432,16 @@ public class ClientMain {
         String positionInput = scanner.nextLine().trim();
 
         try {
-            chess.ChessGame currentGame = webSocketClient.getLatestGame();
+            ChessGame currentGame = webSocketClient.getLatestGame();
 
             if (currentGame == null) {
                 System.out.println("Game state is not available yet.");
                 return;
             }
 
-            chess.ChessPosition startPosition = parsePosition(positionInput);
+            ChessPosition startPosition = parsePosition(positionInput);
 
-            java.util.Set<chess.ChessPosition> legalMoves =
+            Set<ChessPosition> legalMoves =
                     getLegalMovePositions(currentGame, startPosition);
 
             if (legalMoves.isEmpty()) {
@@ -350,66 +449,27 @@ public class ClientMain {
                 return;
             }
 
-            printBoard(currentGame, color.equals("WHITE"), legalMoves);
+            // Include the selected piece's square in the highlights.
+            legalMoves.add(startPosition);
+
+            boolean whitePerspective = !color.equals("BLACK");
+            printBoard(currentGame, whitePerspective, legalMoves);
 
         } catch (Exception e) {
             System.out.println("Invalid position. Enter a position like e2.");
         }
     }
 
-    private static void observeGame(Scanner scanner, ServerFacade facade, AuthData auth) {
-        try {
-            List<GameData> games = facade.listGames(auth.authToken());
-
-            if (games.isEmpty()) {
-                System.out.println("There are no games to observe.");
-                return;
-            }
-
-            System.out.println("\nAvailable Games:");
-
-            for (int i = 0; i < games.size(); i++) {
-                System.out.println((i + 1) + ". " + games.get(i).gameName());
-            }
-
-            System.out.print("Choose a game number: ");
-            int gameChoice = Integer.parseInt(scanner.nextLine());
-
-            if (gameChoice < 1 || gameChoice > games.size()) {
-                System.out.println("Invalid game number.");
-                return;
-            }
-
-            GameData selectedGame = games.get(gameChoice - 1);
-
-            WebSocketClient webSocketClient =
-                    new WebSocketClient(auth.authToken(), selectedGame.gameID(), true);
-            webSocketClient.connect().join();
-
-            System.out.println("You are now observing " + selectedGame.gameName() + "!");
-
-            System.out.println("Press Enter to leave the game.");
-            scanner.nextLine();
-            webSocketClient.leave();
-            System.out.println("You left the game.");
-
-        } catch (NumberFormatException e) {
-            System.out.println("Please enter a valid game number.");
-        } catch (Exception e) {
-            System.out.println("Could not observe game. Please try again.");
-        }
-    }
-
-    static void printBoard(chess.ChessGame game, boolean whitePerspective) {
-        printBoard(game, whitePerspective, java.util.Set.of());
+    static void printBoard(ChessGame game, boolean whitePerspective) {
+        printBoard(game, whitePerspective, Set.of());
     }
 
     static void printBoard(
-            chess.ChessGame game,
+            ChessGame game,
             boolean whitePerspective,
-            java.util.Set<chess.ChessPosition> highlightedSquares
+            Set<ChessPosition> highlightedSquares
     ) {
-        chess.ChessBoard board = game.getBoard();
+        ChessBoard board = game.getBoard();
 
         System.out.println();
 
@@ -421,13 +481,12 @@ public class ClientMain {
             for (int col = 0; col < 8; col++) {
                 int displayCol = whitePerspective ? col : 7 - col;
 
-                chess.ChessPosition position =
-                        new chess.ChessPosition(8 - displayRow, displayCol + 1);
+                ChessPosition position =
+                        new ChessPosition(8 - displayRow, displayCol + 1);
 
-                chess.ChessPiece piece = board.getPiece(position);
+                ChessPiece piece = board.getPiece(position);
 
                 boolean lightSquare = (displayRow + displayCol) % 2 == 0;
-
                 boolean highlighted = highlightedSquares.contains(position);
 
                 String background;
@@ -452,16 +511,18 @@ public class ClientMain {
                         case PAWN -> "P";
                     };
 
-                    if (piece.getTeamColor() == chess.ChessGame.TeamColor.BLACK) {
+                    if (piece.getTeamColor() == ChessGame.TeamColor.BLACK) {
                         symbol = symbol.toLowerCase();
                     }
 
                     String foreground =
-                            piece.getTeamColor() == chess.ChessGame.TeamColor.WHITE
+                            piece.getTeamColor() == ChessGame.TeamColor.WHITE
                                     ? "\u001B[97m"
                                     : "\u001B[30m";
 
-                    System.out.print(background + foreground + " " + symbol + " \u001B[0m");
+                    System.out.print(
+                            background + foreground + " " + symbol + " \u001B[0m"
+                    );
                 }
             }
 
@@ -473,22 +534,23 @@ public class ClientMain {
         } else {
             System.out.println("   h  g  f  e  d  c  b  a");
         }
+
         System.out.println();
     }
 
-    private static java.util.Set<chess.ChessPosition> getLegalMovePositions(
-            chess.ChessGame game,
-            chess.ChessPosition startPosition
+    private static Set<ChessPosition> getLegalMovePositions(
+            ChessGame game,
+            ChessPosition startPosition
     ) {
-        java.util.Set<chess.ChessPosition> legalMoves = new java.util.HashSet<>();
+        Set<ChessPosition> legalMoves = new HashSet<>();
 
-        chess.ChessPiece piece = game.getBoard().getPiece(startPosition);
+        ChessPiece piece = game.getBoard().getPiece(startPosition);
 
         if (piece == null) {
             return legalMoves;
         }
 
-        for (chess.ChessMove move : game.validMoves(startPosition)) {
+        for (ChessMove move : game.validMoves(startPosition)) {
             legalMoves.add(move.getEndPosition());
         }
 
@@ -496,7 +558,7 @@ public class ClientMain {
     }
 
     private static ChessPosition parsePosition(String position) {
-        if (!position.matches("[a-h][1-8]")) {
+        if (position == null || !position.matches("[a-h][1-8]")) {
             throw new IllegalArgumentException("Invalid position");
         }
 
@@ -506,3 +568,4 @@ public class ClientMain {
         return new ChessPosition(row, column);
     }
 }
+

@@ -3,18 +3,19 @@ package server;
 import com.google.gson.Gson;
 import dataaccess.AuthDAO;
 import dataaccess.GameDAO;
+import dataaccess.DataAccessException;
 import io.javalin.websocket.WsConnectContext;
 import io.javalin.websocket.WsMessageContext;
-import websocket.commands.UserGameCommand;
-import dataaccess.DataAccessException;
-import model.AuthData;
-import model.GameData;
-import websocket.messages.ServerMessage;
 import io.javalin.websocket.WsCloseContext;
 import io.javalin.websocket.WsContext;
+import model.AuthData;
+import model.GameData;
 import chess.InvalidMoveException;
 import chess.ChessGame;
 import chess.ChessPosition;
+import websocket.commands.UserGameCommand;
+import websocket.messages.ServerMessage;
+
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -22,30 +23,43 @@ public class WebSocketHandler {
 
     private final AuthDAO authDAO;
     private final GameDAO gameDAO;
-    private final ConnectionManager connectionManager = new ConnectionManager();
-    private final Map<WsContext, String> connectionUsernames = new ConcurrentHashMap<>();
+    private final ConnectionManager connectionManager =
+            new ConnectionManager();
+
+    private final Map<WsContext, String> connectionUsernames =
+            new ConcurrentHashMap<>();
+
+    private final Gson gson = new Gson();
 
     public WebSocketHandler(AuthDAO authDAO, GameDAO gameDAO) {
         this.authDAO = authDAO;
         this.gameDAO = gameDAO;
     }
 
-    private final Gson gson = new Gson();
-
     public void onConnect(WsConnectContext ctx) {
-        // Connection handling
+        // The client sends CONNECT after establishing the WebSocket.
+        ctx.enableAutomaticPings();
     }
 
     public void onMessage(WsMessageContext ctx) {
-        String message = ctx.message();
-        UserGameCommand command =
-                gson.fromJson(message, UserGameCommand.class);
+        try {
+            UserGameCommand command =
+                    gson.fromJson(ctx.message(), UserGameCommand.class);
 
-        switch (command.getCommandType()) {
-            case CONNECT -> handleConnect(ctx, command);
-            case MAKE_MOVE -> handleMakeMove(ctx, command);
-            case RESIGN -> handleResign(ctx, command);
-            case LEAVE -> handleLeave(ctx, command);
+            if (command == null || command.getCommandType() == null) {
+                sendError(ctx, "Error: invalid command");
+                return;
+            }
+
+            switch (command.getCommandType()) {
+                case CONNECT -> handleConnect(ctx, command);
+                case MAKE_MOVE -> handleMakeMove(ctx, command);
+                case RESIGN -> handleResign(ctx, command);
+                case LEAVE -> handleLeave(ctx, command);
+            }
+
+        } catch (RuntimeException e) {
+            sendError(ctx, "Error: unable to process command");
         }
     }
 
@@ -54,6 +68,11 @@ public class WebSocketHandler {
             UserGameCommand command
     ) {
         try {
+            if (connectionUsernames.containsKey(ctx)) {
+                sendError(ctx, "Error: connection already joined a game");
+                return;
+            }
+
             AuthData auth = authDAO.getAuth(command.getAuthToken());
 
             if (auth == null) {
@@ -68,50 +87,68 @@ public class WebSocketHandler {
                 return;
             }
 
-            connectionUsernames.put(ctx, auth.username());
+            String username = auth.username();
 
             String color = "an OBSERVER";
 
-            if (auth.username().equals(game.whiteUsername())) {
+            if (username.equals(game.whiteUsername())) {
                 color = "WHITE";
-            } else if (auth.username().equals(game.blackUsername())) {
+            } else if (username.equals(game.blackUsername())) {
                 color = "BLACK";
             }
 
-            ServerMessage notification = new ServerMessage(
-                    ServerMessage.ServerMessageType.NOTIFICATION,
-                    "User " + auth.username() + " has joined the game as " + color + "!"
+            // Notify existing connections before adding the new connection.
+            broadcast(
+                    command.getGameID(),
+                    new ServerMessage(
+                            ServerMessage.ServerMessageType.NOTIFICATION,
+                            "User " + username
+                                    + " has joined the game as " + color + "!"
+                    )
             );
 
-            broadcast(command.getGameID(), notification);
-
+            connectionUsernames.put(ctx, username);
             connectionManager.add(command.getGameID(), ctx);
 
-            ServerMessage response = new ServerMessage(
-                    ServerMessage.ServerMessageType.LOAD_GAME,
-                    game.game()
-            );
+            // Send the current game state to the joining client.
+            ctx.send(gson.toJson(
+                    new ServerMessage(
+                            ServerMessage.ServerMessageType.LOAD_GAME,
+                            game.game()
+                    )
+            ));
 
-            ctx.send(gson.toJson(response));
+            boolean isWhiteTurn =
+                    username.equals(game.whiteUsername())
+                            && game.game().getTeamTurn()
+                            == ChessGame.TeamColor.WHITE;
 
-            boolean isWhiteTurn = auth.username().equals(game.whiteUsername())
-                    && game.game().getTeamTurn() == ChessGame.TeamColor.WHITE;
-
-            boolean isBlackTurn = auth.username().equals(game.blackUsername())
-                    && game.game().getTeamTurn() == ChessGame.TeamColor.BLACK;
+            boolean isBlackTurn =
+                    username.equals(game.blackUsername())
+                            && game.game().getTeamTurn()
+                            == ChessGame.TeamColor.BLACK;
 
             if (isWhiteTurn || isBlackTurn) {
-                ServerMessage commands = new ServerMessage(
-                        ServerMessage.ServerMessageType.NOTIFICATION,
-                        "Game commands: help | move | highlight | redraw | leave | resign"
-                );
-
-                ctx.send(gson.toJson(commands));
+                ctx.send(gson.toJson(
+                        new ServerMessage(
+                                ServerMessage.ServerMessageType.NOTIFICATION,
+                                "Game commands: help | move | highlight | redraw | leave | resign"
+                        )
+                ));
             }
 
         } catch (DataAccessException e) {
             sendError(ctx, "Error: unable to connect to game");
         }
+    }
+
+    private boolean isConnectedToGame(
+            WsContext ctx,
+            int gameID,
+            String username
+    ) {
+        return connectionManager.getConnections(gameID).contains(ctx)
+                && username.equals(connectionUsernames.get(ctx));
     }
 
     private void handleMakeMove(
@@ -120,12 +157,21 @@ public class WebSocketHandler {
     ) {
         try {
             AuthData auth = authDAO.getAuth(command.getAuthToken());
+
             if (auth == null) {
                 sendError(ctx, "Error: invalid authentication token");
                 return;
             }
 
-            GameData game = gameDAO.getGame(command.getGameID());
+            int gameID = command.getGameID();
+
+            if (!isConnectedToGame(ctx, gameID, auth.username())) {
+                sendError(ctx, "Error: not connected to this game");
+                return;
+            }
+
+            GameData game = gameDAO.getGame(gameID);
+
             if (game == null) {
                 sendError(ctx, "Error: game not found");
                 return;
@@ -142,93 +188,113 @@ public class WebSocketHandler {
             }
 
             String username = auth.username();
+
             ChessGame.TeamColor turn = game.game().getTeamTurn();
 
-            boolean isPlayer =
-                    username.equals(game.whiteUsername()) ||
-                            username.equals(game.blackUsername());
+            boolean isWhite = username.equals(game.whiteUsername());
+            boolean isBlack = username.equals(game.blackUsername());
+
+            if (!isWhite && !isBlack) {
+                sendError(ctx, "Error: observers cannot make moves");
+                return;
+            }
 
             boolean isCorrectPlayer =
-                    (turn == ChessGame.TeamColor.WHITE &&
-                            username.equals(game.whiteUsername())) ||
-                            (turn == ChessGame.TeamColor.BLACK &&
-                                    username.equals(game.blackUsername()));
+                    (turn == ChessGame.TeamColor.WHITE && isWhite)
+                            || (turn == ChessGame.TeamColor.BLACK && isBlack);
 
-            if (!isPlayer || !isCorrectPlayer) {
-                sendError(ctx, "Error: you are not allowed to make this move");
+            if (!isCorrectPlayer) {
+                sendError(ctx, "Error: it is not your turn");
                 return;
             }
 
             game.game().makeMove(command.getMove());
 
             ChessGame.TeamColor nextTurn = game.game().getTeamTurn();
+
+            String nextUsername =
+                    nextTurn == ChessGame.TeamColor.WHITE
+                            ? game.whiteUsername()
+                            : game.blackUsername();
+
             String gameStatus = null;
 
             if (game.game().isInCheckmate(nextTurn)) {
                 game.game().setGameOver(true);
-                gameStatus = "Checkmate! Game over.";
+
+                String winner = nextTurn == ChessGame.TeamColor.WHITE
+                        ? game.blackUsername()
+                        : game.whiteUsername();
+
+                gameStatus = nextUsername + " is in checkmate! "
+                        + winner + " wins!";
+
             } else if (game.game().isInStalemate(nextTurn)) {
                 game.game().setGameOver(true);
                 gameStatus = "Stalemate! Game over.";
+
             } else if (game.game().isInCheck(nextTurn)) {
-                gameStatus = "Check!";
+                gameStatus = nextUsername + " is in check!";
             }
 
             gameDAO.updateGame(game);
 
-            ServerMessage response = new ServerMessage(
-                    ServerMessage.ServerMessageType.LOAD_GAME,
-                    game.game()
-            );
-            broadcast(command.getGameID(), response);
-
-            ServerMessage notification = new ServerMessage(
-                    ServerMessage.ServerMessageType.NOTIFICATION,
-                    "User " + username + " moved from "
-                            + positionToString(command.getMove().getStartPosition())
-                            + " to "
-                            + positionToString(command.getMove().getEndPosition()) + "."
+            // Update the board for every connected client.
+            broadcast(
+                    gameID,
+                    new ServerMessage(
+                            ServerMessage.ServerMessageType.LOAD_GAME,
+                            game.game()
+                    )
             );
 
-            broadcast(command.getGameID(), notification);
-
-            if (gameStatus == null) {
-                String nextPlayer = nextTurn == ChessGame.TeamColor.WHITE
-                        ? "White"
-                        : "Black";
-
-                String turnMessage = nextPlayer + "'s turn!";
-
-                String nextUsername = nextTurn == ChessGame.TeamColor.WHITE
-                        ? game.whiteUsername()
-                        : game.blackUsername();
-
-                ServerMessage turnNotification = new ServerMessage(
-                        ServerMessage.ServerMessageType.NOTIFICATION,
-                        turnMessage
-                );
-
-                ServerMessage commandsNotification = new ServerMessage(
-                        ServerMessage.ServerMessageType.NOTIFICATION,
-                        "Game commands: help | move | highlight | redraw | leave | resign"
-                );
-
-                for (WsContext connection : connectionManager.getConnections(command.getGameID())) {
-                    connection.send(gson.toJson(turnNotification));
-
-                    if (nextUsername.equals(connectionUsernames.get(connection))) {
-                        connection.send(gson.toJson(commandsNotification));
-                    }
-                }
-            }
+            // Notify everyone of the move.
+            broadcast(
+                    gameID,
+                    new ServerMessage(
+                            ServerMessage.ServerMessageType.NOTIFICATION,
+                            "User " + username + " moved from "
+                                    + positionToString(
+                                    command.getMove().getStartPosition()
+                            )
+                                    + " to "
+                                    + positionToString(
+                                    command.getMove().getEndPosition()
+                            ) + "."
+                    )
+            );
 
             if (gameStatus != null) {
-                ServerMessage statusNotification = new ServerMessage(
-                        ServerMessage.ServerMessageType.NOTIFICATION,
-                        gameStatus
+                broadcast(
+                        gameID,
+                        new ServerMessage(
+                                ServerMessage.ServerMessageType.NOTIFICATION,
+                                gameStatus
+                        )
                 );
+                return;
+            }
 
-                broadcast(command.getGameID(), statusNotification);
+            broadcast(
+                    gameID,
+                    new ServerMessage(
+                            ServerMessage.ServerMessageType.NOTIFICATION,
+                            nextUsername + "'s turn!"
+                    )
+            );
+
+            // Send the command reminder only to the player whose turn it is.
+            ServerMessage commandsNotification = new ServerMessage(
+                    ServerMessage.ServerMessageType.NOTIFICATION,
+                    "Game commands: help | move | highlight | redraw | leave | resign"
+            );
+
+            for (WsContext connection :
+                    connectionManager.getConnections(gameID)) {
+
+                if (nextUsername.equals(connectionUsernames.get(connection))) {
+                    connection.send(gson.toJson(commandsNotification));
+                }
             }
 
         } catch (InvalidMoveException e) {
@@ -250,7 +316,14 @@ public class WebSocketHandler {
                 return;
             }
 
-            GameData game = gameDAO.getGame(command.getGameID());
+            int gameID = command.getGameID();
+
+            if (!isConnectedToGame(ctx, gameID, auth.username())) {
+                sendError(ctx, "Error: not connected to this game");
+                return;
+            }
+
+            GameData game = gameDAO.getGame(gameID);
 
             if (game == null) {
                 sendError(ctx, "Error: game not found");
@@ -265,8 +338,8 @@ public class WebSocketHandler {
             String username = auth.username();
 
             boolean isPlayer =
-                    username.equals(game.whiteUsername()) ||
-                            username.equals(game.blackUsername());
+                    username.equals(game.whiteUsername())
+                            || username.equals(game.blackUsername());
 
             if (!isPlayer) {
                 sendError(ctx, "Error: observers cannot resign");
@@ -276,12 +349,13 @@ public class WebSocketHandler {
             game.game().setGameOver(true);
             gameDAO.updateGame(game);
 
-            ServerMessage notification = new ServerMessage(
-                    ServerMessage.ServerMessageType.NOTIFICATION,
-                    "User " + username + " has resigned. Game over."
+            broadcast(
+                    gameID,
+                    new ServerMessage(
+                            ServerMessage.ServerMessageType.NOTIFICATION,
+                            "User " + username + " has resigned. Game over."
+                    )
             );
-
-            broadcast(command.getGameID(), notification);
 
         } catch (DataAccessException e) {
             sendError(ctx, "Error: unable to resign");
@@ -300,7 +374,14 @@ public class WebSocketHandler {
                 return;
             }
 
-            GameData game = gameDAO.getGame(command.getGameID());
+            int gameID = command.getGameID();
+
+            if (!isConnectedToGame(ctx, gameID, auth.username())) {
+                sendError(ctx, "Error: not connected to this game");
+                return;
+            }
+
+            GameData game = gameDAO.getGame(gameID);
 
             if (game == null) {
                 sendError(ctx, "Error: game not found");
@@ -324,28 +405,30 @@ public class WebSocketHandler {
                 gameDAO.updateGame(updatedGame);
             }
 
-            connectionManager.remove(command.getGameID(), ctx);
-            connectionUsernames.remove(ctx, auth.username());
+            // Remove the connection before broadcasting the leave message.
+            connectionManager.remove(gameID, ctx);
+            connectionUsernames.remove(ctx);
 
-
-            ServerMessage notification = new ServerMessage(
-                    ServerMessage.ServerMessageType.NOTIFICATION,
-                    "User " + username + " has left the game."
+            broadcast(
+                    gameID,
+                    new ServerMessage(
+                            ServerMessage.ServerMessageType.NOTIFICATION,
+                            "User " + username + " has left the game."
+                    )
             );
-
-            broadcast(command.getGameID(), notification);
 
         } catch (DataAccessException e) {
             sendError(ctx, "Error: unable to leave game");
         }
     }
 
-    private void sendError(WsMessageContext ctx, String message) {
+    private void sendError(WsContext ctx, String message) {
         ServerMessage response = new ServerMessage(
                 ServerMessage.ServerMessageType.ERROR,
                 message,
                 true
         );
+
         ctx.send(gson.toJson(response));
     }
 
@@ -353,29 +436,18 @@ public class WebSocketHandler {
         connectionUsernames.remove(ctx);
         connectionManager.remove(ctx);
     }
+
     private void broadcast(int gameID, ServerMessage message) {
         String json = gson.toJson(message);
 
-        for (WsContext connection : connectionManager.getConnections(gameID)) {
+        for (WsContext connection :
+                connectionManager.getConnections(gameID)) {
             connection.send(json);
         }
     }
+
     private String positionToString(ChessPosition position) {
         char column = (char) ('a' + position.getColumn() - 1);
         return column + String.valueOf(position.getRow());
-    }
-
-    private void broadcastExcept(
-            int gameID,
-            ServerMessage message,
-            WsContext excludedConnection
-    ) {
-        String json = gson.toJson(message);
-
-        for (WsContext connection : connectionManager.getConnections(gameID)) {
-            if (!connection.equals(excludedConnection)) {
-                connection.send(json);
-            }
-        }
     }
 }
